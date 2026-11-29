@@ -1,0 +1,5 @@
+psycopg[binary]
+pyarrow
+duckdb
+python-dotenv
+pytest
