@@ -2,20 +2,20 @@
 
 Profiled against Pagila commit 6ea53f8 (Docker, port 5433).
 
-| Table | Primary key | Rows | Has last_update | Insert-only or changing | Date range |
+| Table | Primary key | Rows | Has last_update | Change pattern | Date range |
 |---|---|---|---|---|---|
-| customer | customer_id | 999 | Yes | | create_date: 2022-01-02 → 2026-05-29 |
-| address | address_id | 1,003 | Yes | | — |
-| city | city_id | 600 | Yes | | — |
-| country | country_id | 109 | Yes | | — |
-| film | film_id | 1,000 | Yes | | — |
-| category | category_id | 16 | Yes | | — |
-| film_category | film_id + category_id | 2,367 | Yes | | — |
-| inventory | inventory_id | 4,581 | Yes | | — |
-| rental | rental_id | 51,805 | Yes | | rental_date: 2022-02-14 → 2026-07-28<br>return_date: 2022-05-25 → 2026-07-28 |
-| payment | payment_date + payment_id | 51,061 | No | | payment_date: 2022-01-23 → 2026-07-28 |
-| staff | staff_id | 1,500 | Yes | | — |
-| store | store_id | 500 | Yes | | — |
+| customer | customer_id | 999 | Yes | Changing | create_date: 2022-01-02 → 2026-05-29 |
+| address | address_id | 1,003 | Yes | Changing | — |
+| city | city_id | 600 | Yes | Reference | — |
+| country | country_id | 109 | Yes | Reference | — |
+| film | film_id | 1,000 | Yes | Changing | — |
+| category | category_id | 16 | Yes | Reference | — |
+| film_category | film_id + category_id | 2,367 | Yes | Reference | — |
+| inventory | inventory_id | 4,581 | Yes | Changing | — |
+| rental | rental_id | 51,805 | Yes | Changing | rental_date: 2022-02-14 → 2026-07-28<br>return_date: 2022-05-25 → 2026-07-28 |
+| payment | payment_date + payment_id | 51,061 | No | Insert-only | payment_date: 2022-01-23 → 2026-07-28 |
+| staff | staff_id | 1,500 | Yes | Changing | — |
+| store | store_id | 500 | Yes | Changing | — |
 
 ## Keys
 - **film_category:** composite key because it is a bridge table. One row per film-category
@@ -30,6 +30,18 @@ Profiled against Pagila commit 6ea53f8 (Docker, port 5433).
 - **payment has no last_update.** New payments are found by payment_id instead: it comes from
   a sequence, so a higher ID means a newer payment (append strategy). This relies on payments
   never being edited. It cannot see deleted (voided) payments.
+- **How last_update is maintained.** Every table with last_update has a BEFORE UPDATE trigger
+  (`last_updated`) that sets last_update = CURRENT_TIMESTAMP on every row change. Tested by
+  updating customer 1's email: last_update changed to the current time without being set.
+  Watermark extraction depends on this trigger and cannot see: deletes, intermediate changes
+  between runs, changes made with triggers disabled, or changes in related tables (an address
+  edited in place does not update the customer row). CURRENT_TIMESTAMP is the transaction's
+  start time, so a long transaction can commit rows stamped earlier than the last extract.
+  Phase 2 handles this with an overlap window.
+- **Table groups.** Insert-only: payment. Changing: rental, customer, address, film,
+  inventory, staff, store. Reference: category, film_category, city, country.
+  rental looks insert-only but is not: return_date is updated on the same row when the film
+  comes back, so it must be extracted by last_update, not by rental_id.
 
 ## Scale
 - 500 stores and 1,500 staff, far larger than older Pagila versions (2 and 2).
@@ -58,3 +70,8 @@ Profiled against Pagila commit 6ea53f8 (Docker, port 5433).
   regular activity begins on 2022-05-24, and none were ever returned. This batch appears to
   be the original Sakila data's final day, shifted earlier in this version. In business terms
   these films have been out 4+ years. They must be excluded from rental-duration metrics.
+- **Capped return dates.** 116 rentals have return_date = 2026-07-28 23:59:59, the last second
+  of the dataset. Real return times vary to the microsecond, so these were likely capped at the
+  data's end date by the generator. Their true return time is unknown, so days-out and late
+  flags are unreliable for them. Flag them in Phase 5 and consider excluding them from
+  rental-duration metrics, alongside the open rentals.
