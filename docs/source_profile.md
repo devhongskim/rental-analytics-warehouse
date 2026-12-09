@@ -1,6 +1,7 @@
 # Source profile
 
-Profiled against Pagila commit 6ea53f8 (Docker, port 5433).
+Profiled against Pagila commit 6ea53f8 (Docker, port 5433), as originally loaded, before
+any simulator runs. Counts in the live database change as the simulator runs.
 
 | Table | Primary key | Rows | Has last_update | Change pattern | Date range |
 |---|---|---|---|---|---|
@@ -75,3 +76,10 @@ Profiled against Pagila commit 6ea53f8 (Docker, port 5433).
   data's end date by the generator. Their true return time is unknown, so days-out and late
   flags are unreliable for them. Flag them in Phase 5 and consider excluding them from
   rental-duration metrics, alongside the open rentals.
+- **Contradicting active flags.** customer has two activity columns: activebool (boolean) and
+  active (legacy integer). 43 customers (4.3%) disagree: 32 are activebool = true but
+  active = 0, and 11 are activebool = false but active = 1. The correct column cannot be
+  determined from the data. Decision: treat a customer as active only when both flags say
+  so (activebool AND active = 1), the conservative choice. The simulator uses this rule and
+  sets both flags on deactivation. dim_customer will expose one is_active column with the
+  same rule, and a warning-level test in Phase 5 will report the disagreement count.  

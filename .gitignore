@@ -232,3 +232,4 @@ warehouse/target/
 warehouse/dbt_packages/
 warehouse/logs/
 warehouse/.user.yml
+simulator/runs/
