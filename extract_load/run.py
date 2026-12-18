@@ -50,7 +50,7 @@ def new_watermark(table, saved, upper):
 
 def main():
     args = parse_args()
-    load_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    load_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     watermarks = read_watermarks(STATE_PATH)
     updated = dict(watermarks)
     audit = []

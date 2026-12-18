@@ -117,6 +117,8 @@ def write_parquet(arrow_table, landing_dir, table_name, load_id):
     folder = Path(landing_dir) / table_name / f"load_id={load_id}"
     folder.mkdir(parents=True, exist_ok=True)
     final = folder / f"{table_name}.parquet"
+    if final.exists():
+        raise FileExistsError(f"Refusing to overwrite landed file: {final}")
     tmp = folder / f"{table_name}.parquet.tmp"
     pq.write_table(arrow_table, tmp)
     tmp.replace(final)
@@ -128,6 +130,8 @@ def write_audit(records, landing_dir, load_id):
     folder = Path(landing_dir) / "_audit" / f"load_id={load_id}"
     folder.mkdir(parents=True, exist_ok=True)
     final = folder / "audit.parquet"
+    if final.exists():
+        raise FileExistsError(f"Refusing to overwrite audit file: {final}")
     tmp = folder / "audit.parquet.tmp"
     pq.write_table(pa.Table.from_pylist(records, schema=AUDIT_SCHEMA), tmp)
     tmp.replace(final)

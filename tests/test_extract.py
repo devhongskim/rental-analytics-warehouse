@@ -14,6 +14,7 @@ from extract_load.extract import (
     window_start,
     write_audit,
     AUDIT_SCHEMA,
+    write_parquet,
 
 )
 
@@ -88,3 +89,9 @@ def test_rows_to_table_adds_lineage_columns():
     assert t.num_rows == 2
     assert t.column_names == ["customer_id", "email", "last_update", "_load_id", "_extracted_at"]
     assert t.column("_load_id").to_pylist() == ["LOAD1", "LOAD1"]
+
+def test_write_parquet_refuses_to_overwrite(tmp_path):
+    t = rows_to_table(INC, [(1, "a@example.com", UPPER)], "LOAD1", UPPER)
+    write_parquet(t, tmp_path, "customer", "LOAD1")
+    with pytest.raises(FileExistsError):
+        write_parquet(t, tmp_path, "customer", "LOAD1")
