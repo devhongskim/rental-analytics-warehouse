@@ -60,3 +60,41 @@ same choices and debug it. If no seed is given, the script picks one and records
 run summary, so every run can be repeated. Two conditions make this work: every query that
 feeds the random choices uses ORDER BY, so the input lists are always in the same order, and
 the database must start in the same state, since the choices depend on what is available.
+
+## Phase 2: extract and load
+
+**1. Why is the upper bound taken from the database's clock and not your desktop's?**
+The bounds are compared against last_update, and the database stamps last_update with its
+own clock. If the bound came from my computer and its clock ran even two minutes fast, I
+would save a bookmark two minutes in the future, and rows the database stamped during those
+two minutes would never be extracted. Using the database's clock for the bounds means both
+sides of the comparison come from one source of truth.
+
+**2. Walk through a crash after the rename but before the watermark update.**
+The completed rename means the data files for this run were written successfully. A crash
+right after it means the bookmark was never updated, so it still holds the previous run's
+time. On the next run, the program reads that old bookmark and extracts the same data again,
+plus anything that changed since. Those rows end up in the landing zone twice: duplicates,
+but nothing is lost, and Phase 3 removes the duplicates. This is why the bookmark is saved
+last. If it were saved before the files and the program crashed in between, the next run
+would start after rows that were never written, and they would be lost with no error.
+
+**3. Why are landed files never modified or deleted?**
+The landing zone works like a bronze layer: a raw, untouched record of everything extracted,
+with cleanup done downstream. If something goes wrong in Phase 3 or later, I can rebuild from
+the landing zone instead of re-extracting from the source. It is also history: every version
+of a changed row lands as a new copy, so the files keep every price a film ever had, which
+Phase 4 uses to build film history. I enforced this after a crash drill exposed a bug: two
+runs started in the same second, got the same load ID, and the second silently overwrote the
+first's files. I fixed it with microsecond load IDs and a guard that refuses to overwrite.
+
+**4. Name two kinds of change this extraction cannot see.**
+- **Deletes.** The extraction only asks for rows that are new or changed. A deleted row leaves
+  nothing behind to find, so the warehouse keeps it. Phase 5 measures this with the
+  simulator's --with-deletes option.
+- **Changes between runs.** Edits are caught through last_update, but only the row's state at
+  extraction time. If a customer's email changes twice between runs, only the second value is
+  seen and the first is lost. History in the warehouse is only as detailed as the extract
+  schedule.
+Reading the database's change log (change data capture) would capture both, at the cost of
+more infrastructure.
