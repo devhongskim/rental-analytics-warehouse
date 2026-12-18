@@ -47,3 +47,23 @@
   warning-level test in Phase 5.
 - **Checkpoint passed:** two seeded runs raised the rental count from 51,830 to 51,870 (+40,
   matching the summaries), with 0 returned rentals whose last_update was not after rental_date.
+
+  ## 2026-12-17 to 2026-12-18: Phase 2, extract and load
+- **Built:** incremental extract to Parquet for 12 tables with three strategies (incremental
+  on last_update, append on payment_id, full copy for small reference tables), a watermark
+  file, an audit record per run, and 21 pytest tests.
+- **Bug: inconsistent audit schema.** The first run's audit had watermark_from empty for every
+  table, so Arrow typed the column as "NULL". The second run's audit typed it as text, and
+  DuckDB could not read both files together. **Fix:** declared an explicit schema for the
+  audit file. Data files can have the same issue (a column that is all NULL in one file);
+  that is handled in Phase 3, where staging casts every column to an explicit type.
+- **Bug: the crash drill passed for the wrong reason.** The crashed run and the recovery run
+  started in the same second, got the same load ID, and the recovery run silently overwrote
+  the crashed run's files. No data was lost, but the "never modify landed files" rule was
+  broken without any error. Found it by noticing one folder where there should have been two.
+  **Fix:** microsecond load IDs, plus a guard that refuses to overwrite an existing landed file.
+- **Gotcha: DuckDB adds columns from folder names.** Folders named `load_id=...` are read as
+  Hive partitions, and DuckDB adds a load_id column automatically. That made every row look
+  unique and hid duplicates. **Fix:** hive_partitioning=false when reading the landing zone.
+- **Lesson:** a passing check is not the same as a correct one. Read the numbers and make sure
+  each one is explained before calling a test done.

@@ -4,13 +4,15 @@ A change-aware analytics warehouse built from a live PostgreSQL source (Pagila, 
 database). A simulator generates business activity in the source; an incremental extract
 lands the changes as Parquet; dbt models them into a star schema with history.
 
-**Status:** in progress. Phase 1 of 8 complete (source profile and change simulator).
+**Status:** in progress. Phase 2 of 8 complete (source profile, change simulator,
+incremental extract and load).
 
 ## Documentation
 - [Source profile](docs/source_profile.md): how each source table behaves, and the data
   quality issues found before building the pipeline
 - [Notes](docs/notes.md): design explanations by phase
 - [Journal](docs/journal.md): what was built, what broke, and how it was fixed
+- [Decision records](docs/adr/): why the pipeline is built the way it is
 
 ## Local setup
 
@@ -54,6 +56,17 @@ python simulator/simulate.py --with-deletes        # also void one payment
 python simulator/simulate.py --help                # all options
 ```
 The same seed on the same starting data makes the same choices, so any run can be repeated.
+
+## Extracting changes
+```powershell
+python -m extract_load.run
+```
+The first run lands every table's full history in `landing/`. Later runs land only rows
+changed since the previous run. Each run writes an audit record in `landing/_audit/`.
+Check that nothing was lost:
+```powershell
+python -m scripts.check_landing rental rental_id
+```
 
 ## Tests
 ```powershell

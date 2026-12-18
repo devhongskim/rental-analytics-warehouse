@@ -98,3 +98,11 @@ first's files. I fixed it with microsecond load IDs and a guard that refuses to 
   schedule.
 Reading the database's change log (change data capture) would capture both, at the cost of
 more infrastructure.
+
+### Phase 2 checkpoint results
+| Checkpoint | Result |
+|---|---|
+| First run | All 12 tables: rows extracted equal source row counts (rental 51,870; payment 51,125, total $171,135.75) |
+| Nothing changed | Incremental tables 0 rows; payment 100 rows (the deliberate overlap); full tables copied whole |
+| After changes (simulator seed 20) | customer 8, address 4, film 2, rental 35 (20 new + 15 returns), payment 120 (20 new + 100 overlap). Matches the simulator summary exactly |
+| Crash drill (seed 30) | 52,000 landed rental rows; 51,950 distinct = 51,950 source rows. 35 exact duplicates (the crashed run's copy) and 15 changed versions (returns). No rows lost |
