@@ -1,0 +1,7 @@
+rental_dw:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "rental_dw.duckdb"
+      threads: 4

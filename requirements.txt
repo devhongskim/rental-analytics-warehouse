@@ -3,3 +3,5 @@ pyarrow
 duckdb
 python-dotenv
 pytest
+dbt-core==1.12.6
+dbt-duckdb==1.11.1

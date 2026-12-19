@@ -1,0 +1,20 @@
+name: rental_dw
+version: "1.0.0"
+profile: rental_dw
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+analysis-paths: ["analyses"]
+macro-paths: ["macros"]
+
+vars:
+  landing_path: "../landing"
+
+models:
+  rental_dw:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

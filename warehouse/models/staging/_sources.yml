@@ -1,0 +1,26 @@
+version: 2
+
+sources:
+  - name: raw
+    description: "Parquet files in the landing zone, written by extract_load. One folder per table per run."
+    config:
+      meta:
+        external_location: "read_parquet('{{ var('landing_path') }}/{name}/*/*.parquet', hive_partitioning = false, union_by_name = true)"
+    tables:
+      - name: customer
+      - name: address
+      - name: city
+      - name: country
+      - name: film
+      - name: category
+      - name: film_category
+      - name: inventory
+      - name: rental
+      - name: payment
+      - name: staff
+      - name: store
+      - name: load_audit
+        description: "One row per table per extract run."
+        config:
+          meta:
+            external_location: "read_parquet('{{ var('landing_path') }}/_audit/*/*.parquet', hive_partitioning = false, union_by_name = true)"
