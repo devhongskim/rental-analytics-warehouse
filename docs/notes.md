@@ -106,3 +106,28 @@ more infrastructure.
 | Nothing changed | Incremental tables 0 rows; payment 100 rows (the deliberate overlap); full tables copied whole |
 | After changes (simulator seed 20) | customer 8, address 4, film 2, rental 35 (20 new + 15 returns), payment 120 (20 new + 100 overlap). Matches the simulator summary exactly |
 | Crash drill (seed 30) | 52,000 landed rental rows; 51,950 distinct = 51,950 source rows. 35 exact duplicates (the crashed run's copy) and 15 changed versions (returns). No rows lost |
+
+## Phase 3: dbt foundations
+
+**1. What does ref() do that a hard-coded table name does not?**
+ref() tells dbt that one model depends on another, so dbt builds them in the right order
+automatically: if B refs A, A is built first. With a hard-coded name, dbt cannot see the
+dependency and may build B before A exists. ref() also fills in the right table name for
+the target, so the same model runs on DuckDB now and Snowflake later without edits.
+
+**2. When is a view the right materialization, and when a table?**
+A view stores nothing: it is a saved query that runs again every time it is read, so it is
+always current but slower to query. A table stores the results: fast to read, but only as
+current as the last build. Views suit light models that should always reflect the latest
+data (staging). Tables suit models that are queried often or are expensive to compute
+(the marts in Phase 4).
+
+**3. The landing zone can hold the same row twice. Where is that handled, and why there?**
+Duplicates are allowed in Phase 2 so the extract never loses data. They are removed in the
+staging models, which keep one row per key with qualify row_number(), newest first. Staging
+is the first layer that reads the landing zone, so cleaning once there means every model
+built on top of it is clean, and the extract can stay simple.
+
+**4. What is in target/compiled/, and when would you look at it?**
+The plain SQL dbt actually runs, after it replaces source() and ref() with real table and
+file names. I look there when a model fails, to see exactly what was run and find the error.

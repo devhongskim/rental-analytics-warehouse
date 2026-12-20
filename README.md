@@ -4,8 +4,8 @@ A change-aware analytics warehouse built from a live PostgreSQL source (Pagila, 
 database). A simulator generates business activity in the source; an incremental extract
 lands the changes as Parquet; dbt models them into a star schema with history.
 
-**Status:** in progress. Phase 2 of 8 complete (source profile, change simulator,
-incremental extract and load).
+**Status:** in progress. Phase 3 of 8 complete (source profile, change simulator,
+incremental extract and load, dbt staging models with tests).
 
 ## Documentation
 - [Source profile](docs/source_profile.md): how each source table behaves, and the data
@@ -67,6 +67,13 @@ Check that nothing was lost:
 ```powershell
 python -m scripts.check_landing rental rental_id
 ```
+
+## Building the warehouse
+```powershell
+cd warehouse
+dbt build --profiles-dir .
+```
+Builds one staging model per source table (explicit types, one row per key) and runs the tests.
 
 ## Tests
 ```powershell

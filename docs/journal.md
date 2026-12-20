@@ -67,3 +67,19 @@
   unique and hid duplicates. **Fix:** hive_partitioning=false when reading the landing zone.
 - **Lesson:** a passing check is not the same as a correct one. Read the numbers and make sure
   each one is explained before calling a test done.
+
+  ## 2026-12-19: Phase 3, dbt foundations
+- **Built:** a dbt project reading the landing zone directly with DuckDB, 12 staging models
+  and 37 tests (unique, not_null, relationships, plus one custom test that each film-category
+  pair appears once).
+- **How duplicates are removed:** every staging model keeps one row per key with
+  `qualify row_number() over (partition by <key> order by last_update desc, _load_id desc) = 1`.
+  That removes both exact duplicates (from the crash drill and the overlap window) and older
+  versions of changed rows.
+- **How the NULL-typed columns are fixed:** every column is cast to an explicit type, so a
+  column that was entirely empty in some Parquet file still gets the right type.
+- **One source definition for all tables:** `_sources.yml` uses `{name}` in the file path,
+  so one line points dbt at every table's folder.
+- **Decision:** staging keeps both customer active flags as they are. Combining them into one
+  is_active rule is business logic and belongs in dim_customer (Phase 4).
+- **Noted:** dbt warns that the marts config applies to nothing yet. Expected until Phase 4.
