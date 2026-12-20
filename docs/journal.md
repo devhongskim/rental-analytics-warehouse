@@ -48,7 +48,7 @@
 - **Checkpoint passed:** two seeded runs raised the rental count from 51,830 to 51,870 (+40,
   matching the summaries), with 0 returned rentals whose last_update was not after rental_date.
 
-  ## 2026-12-17 to 2026-12-18: Phase 2, extract and load
+## 2026-12-17 to 2026-12-18: Phase 2, extract and load
 - **Built:** incremental extract to Parquet for 12 tables with three strategies (incremental
   on last_update, append on payment_id, full copy for small reference tables), a watermark
   file, an audit record per run, and 21 pytest tests.
@@ -68,7 +68,7 @@
 - **Lesson:** a passing check is not the same as a correct one. Read the numbers and make sure
   each one is explained before calling a test done.
 
-  ## 2026-12-19: Phase 3, dbt foundations
+## 2026-12-19: Phase 3, dbt foundations
 - **Built:** a dbt project reading the landing zone directly with DuckDB, 12 staging models
   and 37 tests (unique, not_null, relationships, plus one custom test that each film-category
   pair appears once).

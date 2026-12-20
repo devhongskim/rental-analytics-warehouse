@@ -131,3 +131,10 @@ built on top of it is clean, and the extract can stay simple.
 **4. What is in target/compiled/, and when would you look at it?**
 The plain SQL dbt actually runs, after it replaces source() and ref() with real table and
 file names. I look there when a model fails, to see exactly what was run and find the error.
+
+### Phase 3 checkpoint results
+| Checkpoint | Result |
+|---|---|
+| dbt build | 12 staging models and 37 tests: PASS=49, ERROR=0 |
+| Counts match the source | stg_rental 51,970 = 51,970 rentals in the source, from a landing zone holding duplicates and old versions |
+| A change flows through | After simulator seed 40, an extract and a rebuild, customer 137's new email appears in stg_customer on exactly one row |
