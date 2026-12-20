@@ -83,3 +83,7 @@
 - **Decision:** staging keeps both customer active flags as they are. Combining them into one
   is_active rule is business logic and belongs in dim_customer (Phase 4).
 - **Noted:** dbt warns that the marts config applies to nothing yet. Expected until Phase 4.
+- **Pinned all package versions** in requirements.txt (psycopg 3.3.9, pyarrow 26.0.1,
+  duckdb 2.0.1, dbt-core 1.12.6, dbt-duckdb 1.11.1, ...). An unpinned install could pull
+  newer versions that behave differently: newer DuckDB already removed `fetchone()` from
+  query results. Pinning means anyone who clones the repo gets exactly what was tested.
