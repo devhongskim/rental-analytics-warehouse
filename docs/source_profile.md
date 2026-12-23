@@ -83,3 +83,12 @@ any simulator runs. Counts in the live database change as the simulator runs.
   so (activebool AND active = 1), the conservative choice. The simulator uses this rule and
   sets both flags on deactivation. dim_customer will expose one is_active column with the
   same rule, and a warning-level test in Phase 5 will report the disagreement count.  
+- **One city holds 39% of customers.** 395 of ~1,019 customers live in San Juan Bautista
+  Tuxtepec (Mexico); the next-largest city has 3. Found while checking revenue by city in
+  Phase 4, where this city carried about $28,600 of revenue. Each of the 395 customers has a
+  different address, but all 395 addresses point to the same city. Their customer IDs run
+  from 425 to 999, concentrated in the range this Pagila version added beyond the original
+  599 customers, so the likely cause is that its data generator assigned one city_id to most
+  of the addresses it created. Any revenue-by-city analysis is distorted by this. Flag with a
+  warning-level test in Phase 5 (for example, warn when one city holds more than 10% of
+  customers).

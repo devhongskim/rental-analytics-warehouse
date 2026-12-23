@@ -87,3 +87,28 @@
   duckdb 2.0.1, dbt-core 1.12.6, dbt-duckdb 1.11.1, ...). An unpinned install could pull
   newer versions that behave differently: newer DuckDB already removed `fetchone()` from
   query results. Pinning means anyone who clones the repo gets exactly what was tested.
+
+## 2026-12-22: Phase 4, star schema and history
+- **Built:** a star schema in four chunks. Type 1 dimensions (dim_date, dim_store,
+  dim_staff); Type 2 dimensions two ways (dim_customer from a dbt snapshot, dim_film from
+  landed versions); a bridge table for films with 1-3 categories; incremental fact tables
+  (fct_rental, fct_payment) with point-in-time joins; and analyses answering the design's
+  business questions. 97 checks pass.
+- **Design first:** wrote docs/model_design.md (grains, dimension types, bus matrix,
+  business questions) before any SQL.
+- **Point-in-time joins:** events join to the dimension version valid when they happened,
+  using half-open windows. Tests check that versions never overlap or leave gaps, that each
+  customer and film has exactly one current version, and that fact counts equal staging
+  counts (catching any event that matched zero or two versions).
+- **Time zones:** a small macro converts timestamps to the UTC date, so an event's date does
+  not depend on the time zone of the computer running dbt.
+- **Proof that history matters:** revenue by city "at the time" vs "today" differed for 7
+  cities, fully explained by 4 customers who moved. Grand totals were identical.
+- **Found: one city holds 39% of customers.** San Juan Bautista Tuxtepec carried about
+  $28,600 of revenue. 395 customers, each with a different address, all pointing to that
+  city, with IDs from 425 to 999. Likely a data-generation artifact. Added to the source
+  profile.
+- **Honest result:** the late-return rate is about 53% for every film rating. No signal,
+  because return dates in this dataset are randomly generated.
+- **Lesson:** a check that looks right can still hide something. The city query worked, but
+  one city carrying a sixth of all revenue was worth investigating.

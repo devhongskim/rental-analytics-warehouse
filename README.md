@@ -4,12 +4,13 @@ A change-aware analytics warehouse built from a live PostgreSQL source (Pagila, 
 database). A simulator generates business activity in the source; an incremental extract
 lands the changes as Parquet; dbt models them into a star schema with history.
 
-**Status:** in progress. Phase 3 of 8 complete (source profile, change simulator,
-incremental extract and load, dbt staging models with tests).
+**Status:** in progress. Phase 4 of 8 complete (source profile, change simulator,
+incremental extract and load, dbt staging, star schema with Type 2 history).
 
 ## Documentation
 - [Source profile](docs/source_profile.md): how each source table behaves, and the data
   quality issues found before building the pipeline
+- [Model design](docs/model_design.md): fact grains, dimensions and how history is kept
 - [Notes](docs/notes.md): design explanations by phase
 - [Journal](docs/journal.md): what was built, what broke, and how it was fixed
 - [Decision records](docs/adr/): why the pipeline is built the way it is
@@ -71,9 +72,20 @@ python -m scripts.check_landing rental rental_id
 ## Building the warehouse
 ```powershell
 cd warehouse
+dbt deps --profiles-dir .     # first time only: installs dbt_utils
 dbt build --profiles-dir .
 ```
-Builds one staging model per source table (explicit types, one row per key) and runs the tests.
+Builds staging models, a star schema (dim_date, dim_customer, dim_film, dim_store,
+dim_staff, fct_rental, fct_payment, bridge_film_category) and runs the tests.
+dim_customer keeps history with a dbt snapshot; dim_film rebuilds history from the landing
+zone. See [model design](docs/model_design.md) and
+[ADR-003](docs/adr/003-two-ways-to-keep-history.md).
+
+Example questions, in `warehouse/analyses/`:
+```powershell
+dbt show --select revenue_by_city_then_vs_now --profiles-dir .
+dbt show --select city_difference_explained --profiles-dir .
+```
 
 ## Tests
 ```powershell

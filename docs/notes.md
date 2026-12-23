@@ -138,3 +138,47 @@ file names. I look there when a model fails, to see exactly what was run and fin
 | dbt build | 12 staging models and 37 tests: PASS=49, ERROR=0 |
 | Counts match the source | stg_rental 51,970 = 51,970 rentals in the source, from a landing zone holding duplicates and old versions |
 | A change flows through | After simulator seed 40, an extract and a rebuild, customer 137's new email appears in stg_customer on exactly one row |
+
+## Phase 4: star schema and history
+
+**1. State the grain of each fact table.**
+fct_rental: one row per rental. fct_payment: one row per payment.
+
+**2. Why does dim_customer need a surrogate key when customer_id already exists?**
+Because one customer can now have several rows, one per version (before and after a move,
+an email change or a deactivation), so customer_id is no longer unique. customer_key
+identifies one version, and a fact row points at the exact version that was valid when the
+event happened.
+
+**3. Why are validity periods half-open? What goes wrong with overlaps or gaps?**
+Each version is valid from valid_from (included) up to valid_to (excluded), and each
+version's valid_to equals the next version's valid_from. With >= on the start and < on the
+end, an event at the exact moment of a change matches exactly one version. If versions
+overlapped, an event could match two versions and be counted twice. If there were a gap, an
+event could match none and disappear from the fact table. The first version is stretched
+back to 1900 and the last runs to 9999, so every event finds a version.
+
+**4. Why do the fact tables filter on when rows landed, not on rental_date?**
+A rental changes after it is created: it is returned later. A returned rental keeps its old
+rental_date, so a filter on rental_date would skip the return and the rental would stay open
+in the warehouse. Filtering on _extracted_at picks up every row that arrived since the last
+build, whatever its date, and unique_key replaces the existing row instead of adding a
+second one. A one-day reach-back adds a safety margin; reprocessed rows are harmless.
+
+**5. What does --full-refresh do, and when is it needed?**
+It drops the incremental fact tables and rebuilds every row from scratch with the current
+logic. Normal incremental runs leave old rows untouched, so after changing a model's logic
+(for example, how is_late is calculated), old rows would keep the old result until a full
+refresh. It is also the clean-rebuild option after a bad load. Snapshots are not affected,
+so customer history survives it.
+
+### Phase 4 checkpoint results
+| Checkpoint | Result |
+|---|---|
+| dbt build | 97 of 97 passed: 23 models, 1 snapshot, 73 tests |
+| Simple dimensions | dim_date 2,191 days; dim_store 500; dim_staff 1,500 (same as source) |
+| History | After a simulator run, 6 customers had 2 versions (3 email changes, 2 moves, 1 deactivation). Films with price changes had 2 versions, including one changed three days before dim_film was first built |
+| Facts | fct_rental 51,990 and fct_payment 51,245, matching the source exactly |
+| Incremental | After simulator seed 60, open rentals were 293 in both the warehouse and the source: returns updated existing rows and new rentals were added |
+| History changes the answer | Revenue by city "at the time" vs "today" differed for 7 cities. Fully explained by 4 customers who moved (e.g. customer 366: 79 payments, $266.21 moved from Balikesir to Mit Ghamr). Grand totals identical |
+| Full refresh | 52,010 rentals and 51,265 payments, identical to the incremental result; 1,031 customer versions preserved |

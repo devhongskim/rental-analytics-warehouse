@@ -1,0 +1,7 @@
+snapshots:
+  - name: customer_snapshot
+    relation: ref('int_customer_location')
+    config:
+      unique_key: customer_id
+      strategy: timestamp
+      updated_at: changed_at
