@@ -23,7 +23,6 @@ models:
       - name: staff_id
         data_tests: [unique, not_null]
 
-  
   - name: dim_customer
     description: "Type 2. One row per version of each customer, from the customer snapshot."
     columns:
@@ -43,6 +42,11 @@ models:
         data_tests: [unique, not_null]
       - name: film_id
         data_tests: [not_null]
+      - name: rating
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['G', 'PG', 'PG-13', 'R', 'NC-17']
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -75,7 +79,26 @@ models:
                 to: ref('dim_film')
                 field: film_key
       - name: date_key
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: store_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_store')
+                field: store_key
+      - name: staff_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_staff')
+                field: staff_key
 
   - name: fct_payment
     description: "One row per payment, with the point-in-time customer version."
@@ -90,4 +113,6 @@ models:
                 to: ref('dim_customer')
                 field: customer_key
       - name: date_key
+        data_tests: [not_null]
+      - name: amount
         data_tests: [not_null]

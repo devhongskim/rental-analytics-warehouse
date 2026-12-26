@@ -1,0 +1,57 @@
+unit_tests:
+  - name: is_late_flag
+    description: >
+      A rental is late only when it was out longer than the film's rental duration.
+      Exactly the allowed duration is on time, and an unreturned rental is neither.
+    model: fct_rental
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_rental')
+        rows:
+          - {rental_id: 1, rental_date: "2026-01-01 00:00:00+00", return_date: "2026-01-03 00:00:00+00", inventory_id: 1, customer_id: 1, staff_id: 1}
+          - {rental_id: 2, rental_date: "2026-01-01 00:00:00+00", return_date: "2026-01-06 00:00:00+00", inventory_id: 1, customer_id: 1, staff_id: 1}
+          - {rental_id: 3, rental_date: "2026-01-01 00:00:00+00", return_date: "2026-01-08 00:00:00+00", inventory_id: 1, customer_id: 1, staff_id: 1}
+          - {rental_id: 4, rental_date: "2026-01-01 00:00:00+00", return_date: null, inventory_id: 1, customer_id: 1, staff_id: 1}
+      - input: ref('stg_inventory')
+        rows:
+          - {inventory_id: 1, film_id: 1, store_id: 1}
+      - input: ref('dim_date')
+        rows:
+          - {date_key: 20260101, date_day: "2026-01-01"}
+      - input: ref('dim_customer')
+        rows:
+          - {customer_key: "c1", customer_id: 1, valid_from: "1900-01-01 00:00:00+00", valid_to: "9999-12-31 00:00:00+00"}
+      - input: ref('dim_film')
+        rows:
+          - {film_key: "f1", film_id: 1, rental_duration_days: 5, valid_from: "1900-01-01 00:00:00+00", valid_to: "9999-12-31 00:00:00+00"}
+      - input: ref('dim_store')
+        rows:
+          - {store_key: "s1", store_id: 1}
+      - input: ref('dim_staff')
+        rows:
+          - {staff_key: "t1", staff_id: 1}
+    expect:
+      rows:
+        - {rental_id: 1, is_returned: true, is_late: false}   # 2 days out, allowed 5
+        - {rental_id: 2, is_returned: true, is_late: false}   # exactly 5 days: on time
+        - {rental_id: 3, is_returned: true, is_late: true}    # 7 days out: late
+        - {rental_id: 4, is_returned: false, is_late: null}   # still out: unknown
+
+  - name: film_validity_periods
+    description: >
+      Each film version ends where the next begins. The first version starts in 1900,
+      the last runs to 9999 and is the only current one.
+    model: dim_film
+    given:
+      - input: ref('stg_film_versions')
+        rows:
+          - {film_id: 1, rental_rate: 4.99, version_at: "2026-01-01 00:00:00+00"}
+          - {film_id: 1, rental_rate: 2.99, version_at: "2026-01-10 00:00:00+00"}
+          - {film_id: 2, rental_rate: 0.99, version_at: "2026-01-05 00:00:00+00"}
+    expect:
+      rows:
+        - {film_id: 1, rental_rate: 4.99, valid_from: "1900-01-01 00:00:00+00", valid_to: "2026-01-10 00:00:00+00", is_current: false}
+        - {film_id: 1, rental_rate: 2.99, valid_from: "2026-01-10 00:00:00+00", valid_to: "9999-12-31 00:00:00+00", is_current: true}
+        - {film_id: 2, rental_rate: 0.99, valid_from: "1900-01-01 00:00:00+00", valid_to: "9999-12-31 00:00:00+00", is_current: true}
