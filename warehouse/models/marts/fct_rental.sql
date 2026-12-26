@@ -27,7 +27,7 @@ select
     -- true return time is unknown. Flagged so duration metrics can exclude them.
     r.return_date = cast('2026-07-28 23:59:59+00' as timestamptz) as is_return_capped,
     {{ dbt.datediff('r.rental_date', 'r.return_date', 'hour') }} / 24.0
-        > f.rental_duration_days as is_late,
+        >= f.rental_duration_days as is_late,
     r._extracted_at
 from rentals as r
 join {{ ref('stg_inventory') }} as i on i.inventory_id = r.inventory_id
