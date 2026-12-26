@@ -112,3 +112,27 @@
   because return dates in this dataset are randomly generated.
 - **Lesson:** a check that looks right can still hide something. The city query worked, but
   one city carrying a sixth of all revenue was worth investigating.
+
+## 2026-12-25: Phase 5, tests, reconciliation and CI
+- **Built:** generic tests on every mart key and relationship; singular tests (no return
+  before rental, no negative payments); 5 data-quality warnings, one per source-profile
+  finding; 2 unit tests (the late flag, and film validity periods built with LEAD); and
+  reconciliation against the extract's audit record.
+- **Warnings instead of fixes:** known source issues are watched, not hidden. Each build
+  reports their counts, and they matched the source profile exactly.
+- **Measured the blind spot:** deleting one payment left the warehouse 1 payment and $4.99
+  higher than the source. Split payment reconciliation in two: fewer payments than the source
+  (lost data) fails the build; more (deleted in source) warns. Decision in ADR-004.
+- **Noticed:** rentals without payment went from 749 in the source profile to 750, because of
+  a payment deleted by an earlier simulator test.
+- **CI:** GitHub Actions runs pytest, then builds the warehouse twice on a hand-designed
+  fixture (3 customers, 3 films, 5 rentals, then a move, a price change, a return and 2 new
+  rentals), and checks 12 known answers. About 50 seconds per push.
+- **Bug in my own setup:** the first version of ci.yml would not parse, because
+  `--vars '{landing_path: ci_landing}'` contains a colon followed by a space, which YAML reads
+  as a new key. Fixed with a `run: |` block.
+- **Protected the real warehouse:** CI uses its own target (ci_rental_dw.duckdb). Running the
+  fixture against the real warehouse would have made the snapshot record fake customers as
+  history, which cannot be undone.
+- **Proved CI works:** planted a bug on a branch (late flag > changed to >=). CI went red, the
+  unit test named the problem, and dbt skipped building fct_rental. main stayed green.

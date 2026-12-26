@@ -1,11 +1,13 @@
 # rental-analytics-warehouse
+[![CI](https://github.com/devhongskim/rental-analytics-warehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/devhongskim/rental-analytics-warehouse/actions/workflows/ci.yml)
 
 A change-aware analytics warehouse built from a live PostgreSQL source (Pagila, a DVD-rental
 database). A simulator generates business activity in the source; an incremental extract
 lands the changes as Parquet; dbt models them into a star schema with history.
 
-**Status:** in progress. Phase 4 of 8 complete (source profile, change simulator,
-incremental extract and load, dbt staging, star schema with Type 2 history).
+**Status:** in progress. Phase 5 of 8 complete (source profile, change simulator,
+incremental extract and load, dbt staging, star schema with Type 2 history, tests,
+reconciliation and CI).
 
 ## Documentation
 - [Source profile](docs/source_profile.md): how each source table behaves, and the data
@@ -87,7 +89,27 @@ dbt show --select revenue_by_city_then_vs_now --profiles-dir .
 dbt show --select city_difference_explained --profiles-dir .
 ```
 
-## Tests
+## Tests and CI
+Every `dbt build` runs:
+- **90 data tests:** unique and not-null keys, relationships from every fact to its
+  dimensions, accepted values, and custom rules (no overlapping history versions, facts match
+  staging counts, no negative payments)
+- **5 data-quality warnings:** known source issues from the [source profile](docs/source_profile.md),
+  reported with counts on every build
+- **3 reconciliation checks:** warehouse row counts and payment totals against what the source
+  reported at extract time ([ADR-004](docs/adr/004-deleted-rows.md) covers deleted rows)
+- **2 unit tests:** the late-return flag and the film validity periods, on hand-written rows
+
+Python tests:
 ```powershell
 pytest -v
 ```
+
+**CI** (GitHub Actions) runs on every push: pytest, then `dbt build` twice on a small
+hand-designed fixture (`scripts/make_ci_fixture.py`), where every right answer is known. The
+second build exercises the snapshot and incremental loading, and a CI-only test checks 12
+known answers. About 50 seconds.
+
+A bug planted on a branch (the late flag changed from `>` to `>=`) turned CI red:
+
+![CI red on the branch with the planted bug, green on main](docs/images/ci_red_and_green.png)

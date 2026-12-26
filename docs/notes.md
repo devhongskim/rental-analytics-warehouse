@@ -182,3 +182,49 @@ so customer history survives it.
 | Incremental | After simulator seed 60, open rentals were 293 in both the warehouse and the source: returns updated existing rows and new rentals were added |
 | History changes the answer | Revenue by city "at the time" vs "today" differed for 7 cities. Fully explained by 4 customers who moved (e.g. customer 366: 79 payments, $266.21 moved from Balikesir to Mit Ghamr). Grand totals identical |
 | Full refresh | 52,010 rentals and 51,265 payments, identical to the incremental result; 1,031 customer versions preserved |
+
+## Phase 5: tests, reconciliation and CI
+
+**1. What is the difference between a data test and a unit test? Which would have caught the
+stock project's missing tickers?**
+A data test checks the real data against a rule, such as unique keys, valid relationships or
+no negative amounts. A unit test checks a model's logic on a few hand-written input rows with a
+known expected output, such as whether is_late is correct for a rental out exactly the allowed
+number of days. The missing tickers were a data problem, not a logic problem: the code was
+right, but some days never arrived. A data test checking completeness (every ticker has a row
+for every trading day) would have caught it. A unit test would not, because the logic worked
+on the rows it was given.
+
+**2. Why does CI run dbt build twice?**
+The first build starts from nothing: the snapshot has no earlier version to compare against,
+and the incremental fact tables are built in full. The logic that matters most (the snapshot
+detecting a change, and incremental loading updating an existing row) only runs on a later
+build. The CI fixture adds a second load with a customer move, a price change and a return,
+then builds again, so those paths are tested on every push.
+
+**3. Reconciliation passed yesterday and fails today. Three possible causes.**
+- A row was deleted in the source. The extract cannot see deletes, so the warehouse holds one
+  more row than the source reports (the known limit in ADR-004).
+- A recent change to a model's logic drops or duplicates rows, for example a join that no
+  longer matches every row.
+- An extract ran partly or failed: data files landed without an audit record, or the
+  source changed between the extract's data read and its row count.
+Each one shows up differently: a delete makes the warehouse larger than the source; a dropped
+join makes it smaller.
+
+**4. If the source deletes a row, what does the warehouse do now, and how would someone
+find out?**
+The warehouse keeps the row, because extraction only asks for new or changed rows. For
+payments, recon_payments_deleted_in_source warns on every build with the number of payments
+and the amount deleted in the source (measured: 1 payment, $4.99). For other tables,
+recon_row_counts fails the build because the counts no longer match. The real fixes are
+listed in ADR-004: soft deletes in the source app, change data capture, or a key comparison.
+
+### Phase 5 checkpoint results
+| Checkpoint | Result |
+|---|---|
+| Tests | 90 data tests (including 5 data-quality warnings and 3 reconciliation checks), 2 unit tests, and 1 CI-only known-answers test |
+| Data-quality warnings | Match the source profile: 14,665 payments before their rental; 750 rentals without payment; 43 contradicting active flags; 116 capped return dates; 1 city over 10% of customers |
+| Delete blind spot | One deleted payment: source 51,264 payments / $171,567.36, warehouse 51,265 / $171,572.35. Caught by reconciliation; handled as a warning (ADR-004) |
+| CI | Green on main. Runs pytest, then dbt build twice on a hand-designed fixture, in about 50 seconds |
+| CI catches a bug | Changing the late flag from > to >= on a branch turned CI red in 45 seconds; the is_late_flag unit test failed and fct_rental was not built |
