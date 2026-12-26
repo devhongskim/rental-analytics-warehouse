@@ -5,3 +5,7 @@ rental_dw:
       type: duckdb
       path: "rental_dw.duckdb"
       threads: 4
+    ci:
+      type: duckdb
+      path: "ci_rental_dw.duckdb"
+      threads: 4

@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-tests:
+    name: Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run pytest
+        run: pytest -v
+
+  dbt:
+    name: dbt build on the CI fixture
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: warehouse
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r ../requirements.txt
+      - name: Install dbt packages
+        run: dbt deps --profiles-dir .
+      - name: "Fixture step 1: first load"
+        run: python ../scripts/make_ci_fixture.py --step 1
+      - name: "Build 1: everything built fresh"
+        run: |
+          dbt build --profiles-dir . --target ci --vars '{landing_path: ci_landing}'
+      - name: "Fixture step 2: second load with changes"
+        run: python ../scripts/make_ci_fixture.py --step 2
+      - name: "Build 2: snapshot and incremental branches, plus known answers"
+        run: |
+          dbt build --profiles-dir . --target ci --vars '{landing_path: ci_landing, ci_fixture: true}'
