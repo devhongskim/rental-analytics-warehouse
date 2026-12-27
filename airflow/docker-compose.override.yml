@@ -1,0 +1,6 @@
+services:
+  scheduler:
+    volumes:
+      - ../extract_load:/usr/local/airflow/project/extract_load
+      - ../warehouse:/usr/local/airflow/project/warehouse
+      - ../landing:/usr/local/airflow/project/landing
