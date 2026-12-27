@@ -5,9 +5,9 @@ A change-aware analytics warehouse built from a live PostgreSQL source (Pagila, 
 database). A simulator generates business activity in the source; an incremental extract
 lands the changes as Parquet; dbt models them into a star schema with history.
 
-**Status:** in progress. Phase 6 of 8 complete (source profile, change simulator,
+**Status:** in progress. Phase 7 of 8 complete (source profile, change simulator,
 incremental extract and load, dbt staging, star schema with Type 2 history, tests,
-reconciliation and CI, Airflow orchestration with failure drills).
+reconciliation and CI, Airflow orchestration with failure drills, Snowflake as a second engine).
 
 ## Documentation
 - [Source profile](docs/source_profile.md): how each source table behaves, and the data
@@ -127,3 +127,23 @@ astro dev start        # UI at http://localhost:8080
 Create `airflow/.env` with the source connection settings (`SOURCE_DB_HOST=host.docker.internal`,
 port 5433). Trigger with `{"fail_after_write": true}` to crash the extract on its first try and
 watch the retry recover.
+
+## Snowflake
+The same dbt project also runs on Snowflake (`--target snowflake`), unchanged: the first build
+gave the same results as DuckDB (PASS=109, WARN=5). A loader uploads landed Parquet files to an
+internal stage and COPYs them into raw tables; COPY's load history makes reruns safe. Setup is
+code in `warehouse/snowflake/setup.sql` (XSMALL warehouse with auto-suspend, resource monitor,
+least-privilege role, key-pair service user). Ran on a trial account. See
+[ADR-006](docs/adr/006-two-engines.md).
+
+| Measurement | Result |
+|---|---|
+| fct_rental: full rebuild vs incremental | 1.61 s vs 2.62 s |
+| Data scanned, fct_rental | 2.10 MB vs 5.12 MB |
+| Credits per daily run | ~0.03 (calculated) |
+| Zero-copy clone of the whole database | 25 s, no extra storage |
+
+At 52K rows the incremental MERGE costs more than a full rebuild; the notes explain why
+and when that flips.
+
+![Query Profile for fct_rental](docs/images/snowflake_query_profile.png)

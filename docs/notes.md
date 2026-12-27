@@ -268,3 +268,61 @@ warnings, because drill 3 showed a warning inside a green task goes unseen.
 | Drill 1 | Added column ignored silently; renamed column failed the extract immediately |
 | Drill 2 | Crash and retry: 0 duplicate facts (270 duplicates in landing). Bad row: reached fct_payment before its test failed |
 | Drill 3 | One delete: DAG all green, only a warning in the reconcile log |
+
+## Phase 7: Snowflake
+
+### Portability fixes
+| Issue | Cause | Fix |
+|---|---|---|
+| None in the dbt models: first Snowflake build passed (PASS=109 WARN=5 ERROR=0, same as DuckDB) | Models already used dbt.dateadd/dbt.datediff, a dispatched to_utc_date macro, and plain casts | None needed |
+| Snowflake cannot read Parquet files on my laptop | DuckDB reads files in place; Snowflake is in the cloud | Loader: PUT to an internal stage, then COPY INTO raw tables |
+| Session time zone defaults to America/Los_Angeles | Snowflake account default | `alter user pipeline_user set timezone = 'UTC'` (same lesson as the Phase 6 incident) |
+| Parquet timestamps need the right file format setting | Snowflake reads Parquet logical types only when asked | `use_logical_type = true` on the file format |
+
+**1. What is a virtual warehouse, and why can storage and compute be billed separately?**
+A virtual warehouse is the compute: the machines that run queries. The data sits in cloud
+storage, separate from any warehouse. Since they're separate, compute can be switched off
+while the data stays put, so storage is paid all the time and compute only while queries run.
+Several warehouses can also read the same data at once.
+
+**2. Why is XSMALL with auto-suspend the right choice here? When would a larger warehouse
+be cheaper overall?**
+The data is small, so XSMALL finishes a full build in about 18 seconds, and auto-suspend means
+it costs nothing between runs. Each size up doubles the credits per hour, but if a big job runs
+more than twice as fast on the bigger size, total credits go down. That happens with large
+scans and joins that split well across more machines.
+
+**3. How does COPY INTO avoid loading the same file twice? How does that compare with your
+own watermark file?**
+COPY INTO keeps a load history per table for 64 days and skips files it has already loaded.
+Running the loader twice loaded 0 files the second time. My watermark tracks one timestamp per
+table, works on rows in the source, and never expires. COPY's history works on files in the
+landing zone. Both make reruns safe at their own step.
+
+**4. Which of your portability fixes surprised you, and what does it tell you about
+"standard" SQL?**
+That there weren't any in the models. Using dbt's cross-database macros from the start meant
+the SQL ran unchanged. The differences were all around the edges: loading files, the session
+time zone, file format settings. "Standard" SQL covers the queries pretty well; it's the setup
+and the data movement where engines really differ.
+
+### Phase 7 results
+| Measurement | Result |
+|---|---|
+| First Snowflake build | PASS=109 WARN=5 ERROR=0, identical to DuckDB, 17.5 s |
+| Facts on both engines | 52,050 rentals and 51,305 payments on both |
+| Two cycles on Snowflake | Both green; fct_rental 52,090 = source; snapshot added 8 versions each cycle |
+| Loader idempotency | Second run: 0 files, 0 rows loaded |
+| fct_rental full rebuild vs incremental | 1.61 s vs 2.62 s |
+| fct_payment full rebuild vs incremental | 1.39 s vs 2.08 s |
+| Data scanned, fct_rental | 2.10 MB full rebuild vs 5.12 MB incremental (MERGE) |
+| Credits per daily run | about 0.03 (calculated: ~20 s of work, billed as 60 s minimum + 60 s idle before auto-suspend) |
+| Auto-suspend savings | about 24 credits/day vs leaving XSMALL on |
+| Zero-copy clone | full copy of the database in 25 s, count matched (52,090) |
+| Time Travel | queried raw.country as it was 10 minutes earlier, and restored a bad update from it |
+
+**Why incremental was slower here:** a full rebuild is one CREATE TABLE AS SELECT. An
+incremental run is a MERGE, which reads the new rows (through the same staging views, which
+still scan all of raw) plus the existing fact table, with fixed overhead per statement. At 52K
+rows that overhead dominates. Incremental pays off at scale, and only if the new-row query
+actually skips old data (for example, filtering raw by load date before staging).

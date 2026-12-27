@@ -153,3 +153,17 @@
   try only, so retries can be tested on demand.
 - **Lessons:** retries fix temporary problems, not bad data. Tests should sit as early as
   possible. A warning only works if someone sees it, so alerting needs to cover warnings too.
+
+## 2026-12-26: Phase 7, Snowflake
+- **Built:** setup.sql (XSMALL warehouse, 60 s auto-suspend, 10-credit resource monitor,
+  transformer role, key-pair service user pinned to UTC), a PUT + COPY INTO loader, and a
+  snowflake dbt target.
+- **Result:** the dbt project ran unchanged on Snowflake, same test results as DuckDB. Two full
+  cycles green, fct_rental 52,090 = source. Loader rerun loaded 0 files.
+- **Surprise:** incremental was slower and scanned more than a full rebuild (2.62 s vs 1.61 s,
+  5.12 MB vs 2.10 MB). The MERGE reads the new rows plus the whole target table, and at this
+  size the overhead wins.
+- **Extras:** zero-copy clone of the whole database in 25 s; Time Travel to recover from a bad
+  update.
+- **Lessons:** portability was earned in Phase 4 by using dbt's macros. Measure before
+  assuming incremental is faster.
