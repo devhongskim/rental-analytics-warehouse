@@ -228,3 +228,43 @@ listed in ADR-004: soft deletes in the source app, change data capture, or a key
 | Delete blind spot | One deleted payment: source 51,264 payments / $171,567.36, warehouse 51,265 / $171,572.35. Caught by reconciliation; handled as a warning (ADR-004) |
 | CI | Green on main. Runs pytest, then dbt build twice on a hand-designed fixture, in about 50 seconds |
 | CI catches a bug | Changing the late flag from > to >= on a branch turned CI red in 45 seconds; the is_late_flag unit test failed and fct_rental was not built |
+
+## Phase 6: orchestration and operations
+
+**1. Why is max_active_runs=1 necessary here? Two reasons specific to this pipeline.**
+- Watermarks: two runs at once would read the same saved watermark, extract overlapping
+  windows, and each save its own new watermark. The last one to save wins, which can move the
+  bookmark past rows the other run never finished.
+- DuckDB allows one writer at a time. Two dbt builds against rental_dw.duckdb would collide on
+  the file lock, and the snapshot could record changes out of order.
+
+**2. A task failed and Airflow retried it. Why did the retry not create duplicate facts?**
+Through each layer: the watermark is saved only after a successful extract, so the retry
+re-reads the same window. The re-landed rows are duplicates in the landing zone, which is
+allowed. Staging keeps one row per key (newest first). The fact tables use unique_key, so a
+re-processed row replaces its existing row. Measured in drill 2A: 270 duplicate rows in landing,
+0 duplicate facts.
+
+**3. A new column appears in a source table. What does the pipeline do today, and what would
+you want at a company?**
+Today it is ignored silently: config.py lists columns explicitly, so the new column is never
+extracted. That protects the warehouse from breaking, but nobody is told. At a company I would
+want schema drift detection: an alert when the source's columns differ from the configured
+list, so a person decides whether to add the column.
+
+**4. What is the difference between a pipeline that failed and one that succeeded with wrong
+data? Which is worse, and what defends against each?**
+A failed pipeline is visible: tasks go red, alerts fire, and the data is stale but correct. A
+pipeline that succeeds with wrong data looks healthy while people make decisions on bad
+numbers, so it is worse. Failures are handled with retries, alerts and a runbook. Wrong data is
+defended against with data tests, reconciliation against the source, and alerting on
+warnings, because drill 3 showed a warning inside a green task goes unseen.
+
+### Phase 6 checkpoint results
+| Checkpoint | Result |
+|---|---|
+| DAG runs end to end | extract_load, dbt_build and reconcile green; after a simulator run, fct_rental 52,030 = source |
+| Real incident | First container run failed on time-zone-dependent surrogate keys; fixed by pinning DuckDB to UTC |
+| Drill 1 | Added column ignored silently; renamed column failed the extract immediately |
+| Drill 2 | Crash and retry: 0 duplicate facts (270 duplicates in landing). Bad row: reached fct_payment before its test failed |
+| Drill 3 | One delete: DAG all green, only a warning in the reconcile log |

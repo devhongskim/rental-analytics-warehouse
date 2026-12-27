@@ -136,3 +136,20 @@
   history, which cannot be undone.
 - **Proved CI works:** planted a bug on a branch (late flag > changed to >=). CI went red, the
   unit test named the problem, and dbt skipped building fct_rental. main stayed green.
+
+## 2026-12-26: Phase 6, orchestration and operations
+- **Built:** an Astro Airflow project (Airflow 3) with one DAG, rental_warehouse_daily: extract,
+  dbt build, reconcile. Daily schedule, catchup off, max one active run, 2 retries, a Slack
+  failure callback. The pipeline runs in its own virtual environment inside the image.
+- **Setup issues avoided:** moved Astro's Postgres to port 5435 (5432 is taken by local
+  Postgres). Inside containers the source is reached at host.docker.internal:5433.
+- **Real incident on the first run:** surrogate keys hash timestamps as text, and the text
+  depends on the time zone, so keys built in the UTC container did not match facts built on
+  Windows. Relationship tests caught it. Fixed by pinning DuckDB to UTC and rebuilding facts.
+- **Drills:** schema change (added column silent, renamed column loud), crash and retry (no
+  duplicate facts), a bad row (reached fct_payment before its test failed), and deletes (all
+  green; only a warning). Four postmortems written.
+- **Added a drill switch:** a DAG parameter, fail_after_write, crashes the extract on its first
+  try only, so retries can be tested on demand.
+- **Lessons:** retries fix temporary problems, not bad data. Tests should sit as early as
+  possible. A warning only works if someone sees it, so alerting needs to cover warnings too.

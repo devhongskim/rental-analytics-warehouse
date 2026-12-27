@@ -55,11 +55,15 @@ def notify_failure(context):
     },
     doc_md=__doc__,
     tags=["rental-warehouse"],
+    params={"fail_after_write": False},   # drill switch: crash the extract on its first try
 )
 def rental_warehouse_daily():
     extract_load = BashOperator(
         task_id="extract_load",
-        bash_command=f"cd {PROJECT} && {VENV}/python -m extract_load.run",
+        bash_command=(
+            f"cd {PROJECT} && {VENV}/python -m extract_load.run "
+            "{{ '--fail-after-write' if params.fail_after_write and ti.try_number == 1 else '' }}"
+        ),
     )
 
     dbt_build = BashOperator(

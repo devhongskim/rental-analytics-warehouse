@@ -5,9 +5,9 @@ A change-aware analytics warehouse built from a live PostgreSQL source (Pagila, 
 database). A simulator generates business activity in the source; an incremental extract
 lands the changes as Parquet; dbt models them into a star schema with history.
 
-**Status:** in progress. Phase 5 of 8 complete (source profile, change simulator,
+**Status:** in progress. Phase 6 of 8 complete (source profile, change simulator,
 incremental extract and load, dbt staging, star schema with Type 2 history, tests,
-reconciliation and CI).
+reconciliation and CI, Airflow orchestration with failure drills).
 
 ## Documentation
 - [Source profile](docs/source_profile.md): how each source table behaves, and the data
@@ -16,6 +16,8 @@ reconciliation and CI).
 - [Notes](docs/notes.md): design explanations by phase
 - [Journal](docs/journal.md): what was built, what broke, and how it was fixed
 - [Decision records](docs/adr/): why the pipeline is built the way it is
+- [Runbook](docs/runbook.md): what to do when the pipeline fails
+- [Postmortems](docs/postmortems/): one real incident and three planned failure drills
 
 ## Local setup
 
@@ -113,3 +115,15 @@ known answers. About 50 seconds.
 A bug planted on a branch (the late flag changed from `>` to `>=`) turned CI red:
 
 ![CI red on the branch with the planted bug, green on main](docs/images/ci_red_and_green.png)
+
+## Orchestration (Airflow)
+An Astro project in `airflow/` runs the whole pipeline daily: `extract_load` → `dbt_build` →
+`reconcile`, with 2 retries per task, one run at a time, and a Slack alert on failure. dbt runs
+in its own virtual environment inside the image ([ADR-005](docs/adr/005-dbt-under-airflow.md)).
+```powershell
+cd airflow
+astro dev start        # UI at http://localhost:8080
+```
+Create `airflow/.env` with the source connection settings (`SOURCE_DB_HOST=host.docker.internal`,
+port 5433). Trigger with `{"fail_after_write": true}` to crash the extract on its first try and
+watch the retry recover.
